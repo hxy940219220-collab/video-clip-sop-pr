@@ -28,5 +28,9 @@ except Exception:
 print("\n".join(dict.fromkeys(out)))
 PY
 )
+# 可用配置.json 的 Codex模型
+MODEL="$(python3 -I -c "import json;print(json.load(open('配置.json')).get('Codex模型') or '')" 2>/dev/null || true)"
+MODEL_ARGS=()
+if [ -n "$MODEL" ]; then MODEL_ARGS=(-c "model=\"$MODEL\""); fi
 exec codex exec "$1" -C "$PWD" --skip-git-repo-check --sandbox workspace-write \
-  -c sandbox_workspace_write.network_access=true "${DIRS[@]}" --json < /dev/null
+  -c sandbox_workspace_write.network_access=true "${MODEL_ARGS[@]}" "${DIRS[@]}" --json < /dev/null

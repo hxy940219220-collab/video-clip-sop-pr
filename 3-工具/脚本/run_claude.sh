@@ -26,4 +26,6 @@ except Exception:
 print("\n".join(dict.fromkeys(out)))
 PY
 )
-exec claude -p "$1" "${DIRS[@]}" --allowedTools "$ALLOW" --disallowedTools "$DENY" --output-format stream-json --verbose < /dev/null
+# 可用配置.json 的 Claude模型(别名 sonnet/opus/haiku 或完整模型名)
+MODEL="$(python3 -I -c "import json;print(json.load(open('配置.json')).get('Claude模型') or 'sonnet')" 2>/dev/null || echo sonnet)"
+exec claude -p "$1" --model "$MODEL" "${DIRS[@]}" --allowedTools "$ALLOW" --disallowedTools "$DENY" --output-format stream-json --verbose < /dev/null

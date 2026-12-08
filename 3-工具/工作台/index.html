@@ -1924,6 +1924,15 @@ summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; font-w
 #modal .btns { justify-content: flex-end; margin-top: 20px; }
 
 #toast { position: fixed; right: 24px; bottom: 24px; max-width: 420px; background: rgba(22, 26, 39, 0.96); backdrop-filter: blur(10px); border: 1px solid var(--border-mid); padding: 12px 16px; border-radius: 12px; display: none; white-space: pre-wrap; z-index: 60; font-size: 13px; box-shadow: var(--shadow-float); }
+#envbar { display: none; position: sticky; top: 0; z-index: 25; padding: 9px 24px; background: #5a1414; border-bottom: 2px solid var(--accent-rose); color: #fff; font-weight: 600; font-size: 13px; }
+.pill.stuck { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.42); color: #fcd34d; }
+.judge { border: 1px solid var(--border-subtle); border-radius: 12px; padding: 12px 14px; margin-top: 12px; background: rgba(255, 255, 255, 0.02); }
+.judge .jh { font-weight: 600; font-size: 13.5px; }
+.judge .jh small { font-weight: 400; color: var(--text-secondary); font-size: 12px; margin-left: 6px; }
+.judge.good { border-color: rgba(52, 211, 153, 0.34); background: rgba(52, 211, 153, 0.05); }
+.judge.good .jh { color: #6ee7b7; }
+.judge.bad { border-color: rgba(251, 113, 133, 0.34); background: rgba(251, 113, 133, 0.05); }
+.judge.bad .jh { color: #fda4af; }
 </style>
 </head>
 <body>
@@ -1961,7 +1970,7 @@ summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; font-w
     <div class="top-mode-badge" id="top-crumb"></div>
     <div class="top-actions" id="top-actions"></div>
   </header>
-  <main><div class="container" id="main"><div class="empty-box">正在加载工作台…</div></div></main>
+  <main><div id="envbar"></div><div class="container" id="main"><div class="empty-box">正在加载工作台…</div></div></main>
 </div>
 
 <div id="mask" onclick="closeDrawer()"></div>
@@ -2299,6 +2308,8 @@ function clipCol(k, ps) {
 }
 
 function running(ids) { return !!(L && L.在干活 && (L.对象 || []).some(o => ids.includes(o))); }
+function lastFail(objs) { for (const o of objs) { const r = (o.监测 || {}).最近结果; if (r && ["失败", "卡权限", "额度不足"].includes(r.结果)) return r; } return null; }
+function coolOf(objs) { for (const o of objs) { const c = (o.监测 || {}).冷却; if (c) return c; } return null; }
 
 function items() {
   const out = [];
@@ -2317,18 +2328,23 @@ function items() {
     else if (s.状态 === "已整理") col = "recap";
     else if (s.状态 === "需人工") col = s.之前 === "待整理" ? "sort" : "recap";
     else if (s.状态 === "已复盘" && !n) col = "recap";
+    else if (s.状态 === "已废弃") col = "off";
     else continue;
     const err = s.状态 === "需人工", run = running([s.source_id]), doneNoClip = s.状态 === "已复盘" && !n;
-    const label = err
+    const label = col === "off"
+      ? ((s.备注 || "").includes("不做了(") ? "不做了" : "整场不剪")
+      : err
       ? "需处理"
+      : s.卡住
+      ? "可能卡住了"
       : run
       ? (col === "sort" ? "AI 整理归档中" : "AI 转写复盘中")
       : doneNoClip
       ? "未通过筛选 · 0条合格"
       : (col === "sort" ? "排队整理" : "排队转写复盘");
     out.push({
-      type: "source", id: s.source_id, ids: [s.source_id], title: s.标题 || s.source_id, col, phase: COLS[CI[col]][4], s, objs: [s],
-      state: err ? "err" : run ? "run" : doneNoClip ? "fail" : "queue",
+      type: "source", id: s.source_id, ids: [s.source_id], title: s.标题 || s.source_id, col, phase: col === "off" ? "off" : COLS[CI[col]][4], s, objs: [s],
+      state: col === "off" ? "off" : err ? "err" : s.卡住 ? "stuck" : run ? "run" : doneNoClip ? "fail" : "queue",
       label
     });
   }
@@ -2337,9 +2353,10 @@ function items() {
     const objs = [k, ...ps], errP = ps.filter(p => p.状态 === "需人工"), err = k.状态 === "需人工" || errP.length > 0, run = running(ids);
     const me = COLS[CI[col]] && COLS[CI[col]][3] === "me" && !gateOn(col);
     let label;
-    if (col === "off") label = k.状态 === "放弃" ? "已放弃" : "不发布";
+    if (col === "off") label = k.状态 !== "放弃" ? "不发布" : ((k.备注 || "").split("\n").filter(l => l.trim()).pop() || "").includes("不做了(") ? "不做了" : "已放弃";
     else if (err) label = "需处理";
     else if (me) label = COLS[CI[col]][2];
+    else if (k.卡住) label = "可能卡住了";
     else if (col === "pub") {
       const t = activePubs(ps).filter(p => p.状态 === "已定时").map(p => p.发布时间).sort()[0];
       label = activePubs(ps).some(p => p.状态 === "待发布") ? "待设定时" : t ? "定时 " + hm(t) : "已定时";
@@ -2347,14 +2364,14 @@ function items() {
     else label = COLS[CI[col]][2];
     out.push({
       type: "clip", id: k.clip_id, ids, title: k.标题, col, phase: col === "off" ? "off" : COLS[CI[col]][4], k, ps, objs, errP,
-      state: col === "off" ? "off" : err ? "err" : me ? "me" : run ? "run" : ["pub", "data"].includes(col) && !activePubs(ps).some(p => p.状态 === "待发布") ? "ok" : "queue",
+      state: col === "off" ? "off" : err ? "err" : me ? "me" : k.卡住 ? "stuck" : run ? "run" : ["pub", "data"].includes(col) && !activePubs(ps).some(p => p.状态 === "待发布") ? "ok" : "queue",
       label
     });
   }
   return out;
 }
 
-const mineItems = () => items().filter(x => x.state === "me" || x.state === "err");
+const mineItems = () => items().filter(x => ["me", "err", "stuck"].includes(x.state));
 
 const RESUME = {
   source: { 待整理: "重新整理", 已整理: "重试转写复盘", 已复盘: "标记复盘完成" },
@@ -2437,9 +2454,22 @@ function renderLiveSide() {
   }
 }
 
+function renderEnv() {
+  const t = (S && S.环境提醒) || "", e = $("#envbar");
+  if (!e) return;
+  e.style.display = t ? "block" : "none";
+  e.textContent = "⚠️ " + t;
+  document.title = (t ? "【" + t.split(/[:：,，]/)[0] + "】" : "") + "即刻剪辑 · 视频剪辑 SOP 工作台";
+  if (t && !sessionStorage.envSeen) {
+    sessionStorage.envSeen = 1;
+    modal("⚠️ " + t.split(/[:：,，]/)[0], esc(t) + `<br><br>项目：${esc(S.项目路径)}<br>端口：${esc(location.port)}`, "知道了", () => {});
+  }
+}
+
 function render() {
   if (!S) return;
   renderChrome();
+  renderEnv();
   $("#main").innerHTML = ({ board, overview, sources, data, prefs, folders })[page]();
   const si = $("#search-inp");
   if (si) {
@@ -3050,9 +3080,16 @@ function renderBulk() {
 }
 async function bulk(st) {
   const ids = [...picked];
-  if (await act({ 动作: "挑片段", 状态: st, items: ids.map(id => ({ id })) }, st === "待剪" ? `已提交 ${ids.length} 条进入剪辑` : `已归档 ${ids.length} 条候选`)) {
-    picked.clear();
-    render();
+  const go = async (tg, memo) => {
+    if (await act({ 动作: "挑片段", 状态: st, items: ids.map(id => ({ id })), 标签: tg || [], 批注: memo || "" }, st === "待剪" ? `已提交 ${ids.length} 条进入剪辑` : `已归档 ${ids.length} 条候选`)) {
+      picked.clear();
+      render();
+    }
+  };
+  if (st === "放弃" && ids.length > 1) {
+    reasonModal(`这 ${ids.length} 条都不剪？`, "一次不剪多条时写一下原因，AI 才学得到你不要什么。", TAGS.pickOff, "都不剪", go, true);
+  } else {
+    go();
   }
 }
 
@@ -3074,11 +3111,76 @@ function openSettings() {
   const accts = S.配置.发布账号 || {};
   const browserName = S.配置.发布浏览器 || "浏览器";
 
+  const drv = S.配置.驱动AI;
+  const modelKey = (o.驱动模型键 || {})[drv];
+  const modelOpts = (o.驱动模型 || {})[drv] || [];
+  const modelCur = modelKey ? (S.配置[modelKey] || (modelOpts[0] && modelOpts[0].值) || "") : "";
+  const settingPanels = [];
+  if (Array.isArray(o.驱动AI)) {
+    settingPanels.push(`
+      <div class="task-panel">
+        <div class="opt-hd">
+          <div style="font-weight:600;font-size:15px">驱动 AI 引擎</div>
+          <span class="pill">单选</span>
+        </div>
+        <div class="opt-grid">
+          ${o.驱动AI.map(x => `
+            <button class="opt-card ${x.值 === cur.驱动AI ? "on" : ""}" onclick="pickSetting('驱动AI','${esc(x.值)}',${!!x.已安装})">
+              <b><span>${esc(x.值)}</span><span class="pill ${x.已安装 ? "ok" : "bad"}">${x.已安装 ? "已安装" : "未装"}</span></b>
+              <div class="dim" style="font-size:12px;margin-top:4px">${esc(x.说明 || "标准接入")}</div>
+            </button>
+          `).join("")}
+        </div>
+      </div>`);
+  }
+  if (modelKey && modelOpts.length) {
+    settingPanels.push(`
+      <div class="task-panel">
+        <div class="opt-hd">
+          <div style="font-weight:600;font-size:15px">模型（当前驱动：${esc(drv || "未选")}）</div>
+          <span class="pill">单选</span>
+        </div>
+        <div class="dim" style="font-size:12px;margin-top:3px">随「${esc(drv || "")}」切换，下次启动 AI 时生效。</div>
+        <div class="opt-grid">
+          ${modelOpts.map(x => `
+            <button class="opt-card ${x.值 === modelCur ? "on" : ""}" onclick="pickSetting('${esc(modelKey)}','${esc(x.值)}',true)">
+              <b><span>${esc(x.值)}</span>${x.值 === modelCur ? '<span class="pill ok">当前</span>' : ""}</b>
+              <div class="dim" style="font-size:12px;margin-top:4px">${esc(x.说明 || "")}</div>
+            </button>
+          `).join("")}
+        </div>
+      </div>`);
+  } else if (drv === "Pi") {
+    settingPanels.push(`
+      <div class="task-panel">
+        <div class="opt-hd"><div style="font-weight:600;font-size:15px">模型（当前驱动：Pi）</div></div>
+        <div class="dim" style="font-size:12px;margin-top:4px">Pi 的模型在它自己的 /login 里设置，工作台不代选。</div>
+      </div>`);
+  }
+  if (Array.isArray(o.剪辑工具)) {
+    settingPanels.push(`
+      <div class="task-panel">
+        <div class="opt-hd">
+          <div style="font-weight:600;font-size:15px">基础剪辑工具</div>
+          <span class="pill">互斥单选</span>
+        </div>
+        <div class="dim" style="font-size:12px;margin-top:3px">负责切片裁剪、拼接与基础字幕，二选一；下方动效包装可独立叠加开启。</div>
+        <div class="opt-grid">
+          ${o.剪辑工具.map(x => `
+            <button class="opt-card ${x.值 === cur.剪辑工具 ? "on" : ""}" onclick="pickSetting('剪辑工具','${esc(x.值)}',${!!x.已安装})">
+              <b><span>${esc(x.值)}</span><span class="pill ${x.已安装 ? "ok" : "bad"}">${x.已安装 ? "已安装" : "未装"}</span></b>
+              <div class="dim" style="font-size:12px;margin-top:4px">${esc(x.说明 || "标准接入")}</div>
+            </button>
+          `).join("")}
+        </div>
+      </div>`);
+  }
+
   $("#drawer").innerHTML = `
     <div class="dh">
       <div>
         <h2>系统与自动化设置</h2>
-        <div class="dim" style="margin-top:4px">配置后台自动巡检、执行 AI 引擎、基础剪辑工具、可叠加动效与发布账号</div>
+        <div class="dim" style="margin-top:4px">配置后台自动巡检、执行 AI 引擎与模型、基础剪辑工具、可叠加动效与发布账号</div>
       </div>
       <button class="btn sm" onclick="closeDrawer()">关闭</button>
     </div>
@@ -3087,29 +3189,13 @@ function openSettings() {
       <div style="display:flex;align-items:center;justify-content:space-between;gap:16px">
         <div>
           <div style="font-weight:600;font-size:15px">后台自动巡检</div>
-          <div class="dim" style="margin-top:3px">${a.开启 ? `已开启 · 每 ${Math.round((a.间隔秒 || 300) / 60)} 分钟自动巡检并串联执行 AI 任务` : "已关闭 · 仅在你手动运行命令时启动 AI"}</div>
+          <div class="dim" style="margin-top:3px">${a.开启 ? `已开启 · 每 ${Math.round((a.间隔秒 || 300) / 60)} 分钟巡检；人工确认后立即接续执行` : "已关闭 · 仅在你手动运行命令时启动 AI"}</div>
         </div>
         <button class="sw ${a.开启 ? "on" : ""}" onclick="toggleAuto(${!a.开启})"></button>
       </div>
     </div>
 
-    ${Object.entries(o).map(([k, opts]) => `
-      <div class="task-panel">
-        <div class="opt-hd">
-          <div style="font-weight:600;font-size:15px">${k === "驱动AI" ? "驱动 AI 引擎" : "基础剪辑工具"}</div>
-          <span class="pill">${k === "驱动AI" ? "单选" : "互斥单选"}</span>
-        </div>
-        ${k === "剪辑工具" ? `<div class="dim" style="font-size:12px;margin-top:3px">负责切片裁剪、拼接与基础字幕，二选一；下方动效包装可独立叠加开启。</div>` : ""}
-        <div class="opt-grid">
-          ${opts.map(x => `
-            <button class="opt-card ${x.值 === cur[k] ? "on" : ""}" onclick="pickSetting('${k}','${esc(x.值)}',${!!x.已安装})">
-              <b><span>${esc(x.值)}</span><span class="pill ${x.已安装 ? "ok" : "bad"}">${x.已安装 ? "已安装" : "未装"}</span></b>
-              <div class="dim" style="font-size:12px;margin-top:4px">${esc(x.说明 || "标准接入")}</div>
-            </button>
-          `).join("")}
-        </div>
-      </div>
-    `).join("")}
+    ${settingPanels.join("")}
 
     <div class="task-panel">
       <div class="opt-hd">
@@ -3202,7 +3288,14 @@ function abortAiTask() {
 
 function pickSetting(k, v, installed) {
   if (v === S.配置[k]) return;
-  modal(`将${k}切换为「${v}」？`, installed ? "切换后将在下一轮任务生效。" : `注意：本机尚未检测到 ${esc(v)}，切换后需先安装。`, "确认切换", async () => {
+  const tip = k === "剪辑工具"
+    ? "只对之后新剪的视频生效，已经剪好的不受影响。"
+    : k.endsWith("模型")
+    ? "只作用于当前这类驱动；下次启动 AI 时生效。"
+    : installed
+    ? "切换后将在下一轮任务生效。"
+    : `注意：本机尚未检测到 ${esc(v)}，切换后需先安装。`;
+  modal(`将${k}切换为「${v}」？`, tip, "确认切换", async () => {
     await act({ 动作: "设置", 项: k, 值: v }, `已切换为 ${v}`);
     if (openKind === "settings") openSettings();
   });
@@ -3390,8 +3483,8 @@ function sources() {
       const ks = S.切片.filter(k => k.source_id === s.source_id);
       const c = st => ks.filter(k => k.状态 === st).length;
       const isRejected = s.状态 === "已复盘" && ks.length === 0;
-      const pillCls = s.状态 === "需人工" ? "err" : isRejected ? "fail" : s.状态 === "已复盘" ? "ok" : "";
-      const pillTxt = isRejected ? "未通过筛选 · 0条合格" : s.状态 === "已复盘" ? `合格 · 拆出 ${ks.length} 条` : s.状态;
+      const pillCls = s.状态 === "需人工" ? "err" : s.状态 === "已废弃" ? "" : isRejected ? "fail" : s.状态 === "已复盘" ? "ok" : "";
+      const pillTxt = s.状态 === "已废弃" ? "整场不剪" : isRejected ? "未通过筛选 · 0条合格" : s.状态 === "已复盘" ? `合格 · 拆出 ${ks.length} 条` : s.状态;
       return `<div class="surface-card" ${isRejected ? 'style="border-color:rgba(245,158,11,0.28)"' : ""}>
         <div class="btns" style="justify-content:space-between;align-items:flex-start">
           <div>
@@ -3401,6 +3494,9 @@ function sources() {
           <div class="btns">
             ${s.文件.文档.map(p => `<button class="btn sm" onclick="openDoc('${esc(p)}')">${ic("doc", 14)} 查看复盘</button>`).join("")}
             ${s.文件.视频[0] ? `<button class="btn sm" onclick="reveal('${esc(s.文件.视频[0])}')">${ic("folder", 14)} 原片目录</button>` : ""}
+            ${s.状态 === "已废弃" ? restoreBtn("source", s) : ""}
+            ${c("候选") ? `<button class="btn sm" onclick="restOff('${esc(s.source_id)}')">剩下 ${c("候选")} 条都不剪</button>` : ""}
+            ${["已复盘", "已整理", "需人工"].includes(s.状态) && ks.every(k => ["候选", "放弃"].includes(k.状态)) ? `<button class="btn sm bad" onclick="sourceOffBtn('${esc(s.source_id)}')">整场不剪</button>` : ""}
             <button class="btn sm bad" onclick="deleteRecord('source','${esc(s.source_id)}','${esc(s.标题 || s.source_id)}')">${ic("trash", 13)} 移除</button>
           </div>
         </div>
@@ -3462,18 +3558,22 @@ function platTable(ps, tier) {
 }
 
 function prefs() {
-  const P = S.偏好 || {}, g = P.关卡 || {};
+  const P = S.偏好 || {}, g = P.关卡 || {}, tags = P.标签 || {}, good = P.优点 || {};
   const rate = (a, b) => (b ? Math.round((a * 100) / b) + "%" : "–");
-  const gates = ["挑选", "看片", "选封面", "确认发布"];
+  const gates = ["整场录像", "挑选", "看片", "选封面", "确认发布", "中途不做", "AI 故障"].filter(gt => gt !== "AI 故障" || g[gt]);
+  const topTags = gt => Object.entries(tags[gt] || {}).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const topGood = gt => Object.entries(good[gt] || {}).sort((a, b) => b[1] - a[1]).slice(0, 6);
   return `<div class="page-head"><div><h2>AI 口味记忆</h2><p>记录你每次挑片、打回与选封面的偏好，让 AI 越剪越贴合你的审美。</p></div>
     <div class="btns">${P.偏好文件 ? `<button class="btn sm" onclick="openDoc('${esc(P.偏好文件)}')">${ic("doc", 14)} 查看偏好档案</button>` : ""}${(P.提案 || []).map(p => `<button class="btn sm" onclick="openDoc('${esc(p)}')">${ic("doc", 14)} 标准优化提案</button>`).join("")}</div></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin-bottom:16px">
       ${gates.map(gt => {
         const x = g[gt] || { 次数: 0, 采纳: 0, 否定: 0 };
         return `<div class="surface-card" style="margin:0">
-          <h3>${gt}</h3>
-          <div class="dim num">${x.次数} 次拍板 · 通过 ${x.采纳} · 淘汰 ${x.否定}</div>
-          <div style="display:flex;align-items:center;gap:10px;margin-top:12px"><div class="bar" style="flex:1"><i style="width:${x.次数 ? (x.采纳 * 100) / x.次数 : 0}%"></i></div><b class="num">${rate(x.采纳, x.次数)}</b></div>
+          <h3>${gt === "AI 故障" ? "AI 故障（不算口味）" : gt}</h3>
+          <div class="dim num">${x.次数} 次拍板 · 通过 ${x.采纳} · 淘汰 ${x.否定} · 批注 ${x.批注 || 0}</div>
+          ${["整场录像", "中途不做", "AI 故障"].includes(gt) ? "" : `<div style="display:flex;align-items:center;gap:10px;margin-top:12px"><div class="bar" style="flex:1"><i style="width:${x.次数 ? (x.采纳 * 100) / x.次数 : 0}%"></i></div><b class="num">${rate(x.采纳, x.次数)}</b></div>`}
+          ${topGood(gt).length ? `<div class="dim" style="font-size:12px;margin-top:8px">选中的好在：</div><div class="tags">${topGood(gt).map(([t, n]) => `<span class="tag" style="color:#6ee7b7">${esc(t)} ×${n}</span>`).join("")}</div>` : ""}
+          ${topTags(gt).length ? `<div class="dim" style="font-size:12px;margin-top:8px">不要的原因：</div><div class="tags">${topTags(gt).map(([t, n]) => `<span class="tag">${esc(t)} ×${n}</span>`).join("")}</div>` : ""}
         </div>`;
       }).join("")}
     </div>
@@ -3738,25 +3838,36 @@ function renderDrawer() {
         <button class="btn sm" onclick="closeDrawer()">关闭</button>
       </div>
       ${x.state === "err"
-        ? `<div class="task-panel err">${errBlock(x, false)}</div>`
+        ? `<div class="task-panel err">${errBlock(x, false)}${stopBar(x)}</div>`
+        : s.状态 === "已废弃"
+        ? `<div class="task-panel">
+            <div class="task-lead">整场不剪</div>
+            <div class="dim" style="margin-top:6px">${esc(lastNote(s.备注))}</div>
+            <div class="btns" style="margin-top:12px">
+              ${restoreBtn("source", s)}
+              <button class="btn sm bad" onclick="deleteRecord('source','${esc(s.source_id)}','${esc(x.title)}')">${ic("trash", 13)} 移出 SQLite</button>
+            </div>
+          </div>`
         : isDone
         ? `<div class="task-panel ${clipCount === 0 ? "err" : ""}" ${clipCount === 0 ? 'style="border-color:rgba(245,158,11,0.36);background:rgba(245,158,11,0.06)"' : ""}>
             <div class="task-lead" ${clipCount === 0 ? 'style="color:#fcd34d"' : ""}>${ic(clipCount === 0 ? "alert" : "check", 16)} ${clipCount === 0 ? "未通过筛选（0 条合格短视频）" : `筛选通过（已拆出 ${clipCount} 条合格候选）`}</div>
             ${s.摘要 ? `<div class="callout" style="margin-top:10px;line-height:1.75">${esc(s.摘要)}</div>` : ""}
-            ${clipCount === 0 ? `<div class="dim" style="margin-top:10px;font-size:13px;line-height:1.7">AI 已完成转写与内容评估，但按当前《选题标准》与成片门禁（${esc((S.配置.成片时长 || [60, 90]).join("–"))} 秒完整独立观点）判定本录像<b>不合格</b>，因此已自动拦截并归入「不合格 / 未通过」专区。可查看复盘明细或直接移出 SQLite。</div>` : ""}
+            ${clipCount === 0 ? `<div class="dim" style="margin-top:10px;font-size:13px;line-height:1.7">AI 已完成转写与内容评估，但按当前《选题标准》与成片门禁（${esc((S.配置.成片时长 || [60, 180]).join("–"))} 秒完整独立观点）判定本录像<b>不合格</b>，因此已自动拦截并归入「不合格 / 未通过」专区。可确认整场不剪（记入偏好）、查看复盘明细或重新复盘。</div>` : ""}
             <div class="btns" style="margin-top:14px">
               ${docs.map(p => `<button class="btn sm pri" onclick="openDoc('${esc(p)}')">${ic("doc", 14)} 查看完整复盘报告</button>`).join("")}
               <button class="btn sm" onclick="openRules('select')">${ic("help", 13)} 查看筛选规则</button>
               <button class="btn sm" onclick="resume('source','${esc(s.source_id)}','已整理')">重新复盘选片</button>
+              ${clipCount === 0 ? `<button class="btn sm bad" onclick="sourceOffBtn('${esc(s.source_id)}')">确认整场不剪</button>` : ""}
               <button class="btn sm bad" onclick="deleteRecord('source','${esc(s.source_id)}','${esc(x.title)}')">${ic("trash", 13)} 移出 SQLite</button>
             </div>
           </div>`
         : `<div class="task-panel">
-            <div class="task-lead">AI 自动转写与选片</div>
-            <div class="dim">转写完成后会自动生成课程复盘，并挑出符合时长与观点标准的候选片段进入「挑片段」等你勾选。</div>
+            <div class="task-lead">${s.卡住 ? "可能卡住了" : "AI 自动转写与选片"}</div>
+            <div class="dim">${s.卡住 ? esc(s.卡住) : "转写完成后会自动生成课程复盘，并挑出符合时长与观点标准的候选片段进入「挑片段」等你勾选。"}</div>
             <div class="btns" style="margin-top:14px">
               <button class="btn sm pri" onclick="closeDrawer();runAiNow('正在转写与复盘 ${esc(s.source_id)}…')">${ic("play", 13)} 立即运行 AI 处理</button>
             </div>
+            ${stopBar(x)}
           </div>`}
       ${vids[0] ? `<details style="margin-top:12px"><summary>试看原始录像</summary><video controls preload="metadata" style="margin-top:10px;max-height:360px" src="${file(vids[0])}"></video></details>` : ""}`;
     return;
@@ -3777,7 +3888,7 @@ function renderDrawer() {
       ${folder ? `<button class="btn sm" onclick="reveal('${esc(folder)}')">${ic("folder", 14)} 文件夹</button>` : ""}
       <button class="btn sm" onclick="closeDrawer()">关闭</button>
     </div>
-    ${x.state === "err" ? `<div class="task-panel err"><div class="task-lead">${ic("alert", 16)} 需要你处理</div>${errBlock(x, false)}</div>` : ""}
+    ${x.state === "err" ? `<div class="task-panel err"><div class="task-lead">${ic("alert", 16)} 需要你处理</div>${errBlock(x, false)}${stopBar(x)}</div>` : ""}
     ${nextBox(x)}
     <details><summary>查看片段详情与选题理由</summary>
       <div class="callout" style="margin-top:8px">
@@ -3789,22 +3900,110 @@ function renderDrawer() {
     </details>`;
 
   const vid = $("#drawer video[data-s]");
-  if (vid) {
-    const s = +vid.dataset.s, e = +vid.dataset.e;
-    vid.addEventListener("loadedmetadata", () => (vid.currentTime = s));
-    vid.addEventListener("timeupdate", () => { if (e && vid.currentTime > e) vid.pause(); });
-  }
+  if (vid) clipPlayer(vid);
   bindDrop();
   if (x.col === "coverpick" && csMode[x.id] === "edit") {
     initCoverStudio(x.id);
   }
 }
 
+const clock = t => { t = Math.floor(t || 0); return [Math.floor(t / 3600), Math.floor((t % 3600) / 60), t % 60].map(x => String(x).padStart(2, "0")).join(":"); };
+function clipPlayer(v) {
+  const s = +v.dataset.s, e = +v.dataset.e, msg = $("#vmsg"), base = msg ? msg.textContent : "";
+  let ready = false;
+  const say = t => { if (msg) msg.textContent = t || base; };
+  const seek = () => { if (Math.abs(v.currentTime - s) > 1) { say("正在跳到 " + clock(s) + " …"); v.currentTime = s; } else { ready = true; say(); } };
+  v.addEventListener("loadedmetadata", () => { if (s > v.duration + 1) { say(`⚠️ 片段起点 ${clock(s)} 超过了这个视频的长度(${clock(v.duration)})，可能对错了文件`); return; } seek(); });
+  v.addEventListener("seeked", () => { if (!ready && Math.abs(v.currentTime - s) <= 1) { ready = true; say(); } });
+  v.addEventListener("play", () => { if (v.currentTime < s - 1 || (e && v.currentTime >= e - 0.3)) v.currentTime = s; });
+  v.addEventListener("timeupdate", () => { if (e && v.currentTime > e) v.pause(); });
+  v.addEventListener("error", () => say("⚠️ 这段视频加载不了（" + (v.error && v.error.code === 4 ? "格式浏览器播不了" : "读取失败") + "），可在访达打开原片查看"));
+}
+
 const TAGS = {
-  pickOff: ["跑题", "干货弱", "太散", "重复了", "不想露脸"],
-  review: ["太长", "钩子弱", "节奏慢", "字幕错字", "结尾突兀"],
-  cover: ["字太小", "配色违和", "图形不贴题", "不够醒目"]
+  pickOff: ["跑题", "话没说完", "太散", "重复了", "干货弱", "不想露脸", "涉及他人", "质量差"],
+  pickGood: ["钩子强", "话题完整", "干货多", "有冲突", "共鸣强", "好笑", "金句"],
+  review: ["太长", "钩子弱", "节奏慢", "字幕错字", "结尾突兀", "画面问题", "跑题"],
+  reviewGood: ["钩子强", "节奏好", "结尾完整", "字幕干净", "包装好看"],
+  cover: ["字太小", "配色违和", "图形不贴题", "太花", "太素", "不够醒目"],
+  coverGood: ["醒目", "贴题", "配色好", "字够大", "有质感"],
+  sourceOff: ["课前碎片", "太短", "正课没录上", "重复场次", "隐私/内部", "不符合账号定位", "画面没法竖屏", "收音太差"],
+  stopFault: ["卡住不动", "做错了", "反复失败", "重复做了", "文件丢了"],
+  stopMine: ["内容不行", "时效过了", "和别的重复", "不想发了", "不符合账号定位"],
+  pubOff: ["时效过了", "和别的重复", "文案不行", "封面不行", "不适合这个平台", "有风险"],
+  pubGood: ["标题好", "封面好", "文案到位"]
 };
+const STEP_NAME = { 待整理: "排队整理", 已整理: "排队转写复盘", 已复盘: "复盘完、等挑片段", 候选: "候选，等你挑", 待剪: "排队剪辑", 已剪辑: "看成片", 已通过: "写文案、做封面" };
+const lastNote = n => { const ls = (n || "").split("\n").filter(l => l.trim()); return ls.length ? ls[ls.length - 1] : "(没有说明)"; };
+const restoreBtn = (kind, o) => `<button class="btn sm" onclick="act({动作:'改回',对象:'${kind}',id:'${esc(kind === "source" ? o.source_id : o.clip_id)}'},'已改回')">改回「${esc(STEP_NAME[o.改回到] || o.改回到 || "原来那一步")}」</button>`;
+async function retryNow(ids) { await act({ 动作: "现在重试", 对象: ids }, "已解除等待，下一轮检查就会重试"); }
+function stopBar(x) {
+  const src = x.type === "source", o = src ? x.s : x.k;
+  if (!o) return "";
+  if (src ? !["待整理", "已整理", "需人工"].includes(o.状态) : !o.可关) return "";
+  const id = src ? o.source_id : o.clip_id, busy = (S.AI在做 || []).some(i => x.ids.includes(i));
+  return `<div class="btns" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border-subtle)">
+    ${o.卡住 && !busy ? `<button class="btn sm pri" onclick="retryNow(${esc(JSON.stringify(x.ids))})">现在重试</button>` : ""}
+    ${busy ? `<button class="btn sm" disabled>不做了</button><span class="dim" style="font-size:12px">AI 正在做这一条，做完或出错后才能关</span>`
+      : `<button class="btn sm bad" onclick="stopModal('${src ? "source" : "clip"}','${esc(id)}')">这条不做了…</button><span class="dim" style="font-size:12px">AI 出问题或不想要了，可随时关掉并在回收站改回</span>`}
+  </div>`;
+}
+function stopModal(kind, id) {
+  const tg = (box, list) => `<div class="tags" id="${box}">${list.map(t => `<span class="tag" data-t="${esc(t)}" onclick="this.classList.toggle('on')">${esc(t)}</span>`).join("")}</div>`;
+  $("#mbox").innerHTML = `<h3>这条不做了？</h3><div class="dim">选一边说清楚原因（点标签或写一句都行）。关掉后放进回收站，随时可以改回原来那一步。</div>
+    <div class="judge bad"><div class="jh">AI 出问题<small>只记进「AI 故障」，不算你的口味</small></div>${tg("stf", TAGS.stopFault)}
+      <textarea id="stfn" placeholder="例如：剪了 3 次都失败；一直卡在转写"></textarea><div class="btns" style="margin-top:8px"><button class="btn sm bad" onclick="stopGo('${kind}','${esc(id)}','AI 出问题')">AI 出问题，关掉</button></div></div>
+    <div class="judge"><div class="jh">我不想要了<small>记进你的偏好，AI 以后少做这类</small></div>${tg("stm", TAGS.stopMine)}
+      <textarea id="stmn" placeholder="例如：这个话题上周已经发过了"></textarea><div class="btns" style="margin-top:8px"><button class="btn sm bad" onclick="stopGo('${kind}','${esc(id)}','不想要了')">不想要了，关掉</button></div></div>
+    <div class="btns"><button class="btn sm" onclick="closeModal()">取消</button></div>`;
+  $("#modal").style.display = "flex";
+}
+async function stopGo(kind, id, cat) {
+  const b = cat === "AI 出问题" ? "stf" : "stm";
+  const tags = [...document.querySelectorAll(`#${b} .tag.on`)].map(e => e.dataset.t), memo = $(`#${b}n`).value.trim();
+  if (!tags.length && !memo) { toast("点个原因或写一句为什么", false); $(`#${b}n`).focus(); return; }
+  const j = await post({ 动作: "不做了", 对象: kind, id, 类别: cat, 标签: tags, 批注: memo });
+  if (!j.成功) { toast(j.输出 || j.错误 || "操作未生效", false); return; }
+  closeModal(); closeDrawer(); await load();
+  toast("已关掉，放进回收站" + (cat === "AI 出问题" ? "（记进 AI 故障）" : "（原因已记进偏好）"));
+}
+function reasonModal(title, body, tags, okText, onOk, required) {
+  tagSel._m = [];
+  $("#mbox").innerHTML = `<h3>${esc(title)}</h3><div class="dim" style="font-size:13.5px;line-height:1.7">${body}</div>
+    <div id="mtags" style="margin-top:10px"></div><textarea id="mnote" placeholder="写一句为什么（可选）"></textarea>
+    <div class="btns"><button class="btn sm" onclick="closeModal()">取消</button><button class="btn sm bad" id="mok">${esc(okText)}</button></div>`;
+  const draw = () => { $("#mtags").innerHTML = `<div class="tags">${tags.map(t => `<span class="tag ${tagSel._m.includes(t) ? "on" : ""}" data-t="${esc(t)}">${esc(t)}</span>`).join("")}</div>`; };
+  draw();
+  $("#mtags").onclick = e => { const t = e.target.dataset && e.target.dataset.t; if (!t) return; const i = tagSel._m.indexOf(t); i < 0 ? tagSel._m.push(t) : tagSel._m.splice(i, 1); draw(); };
+  $("#modal").style.display = "flex";
+  $("#mok").onclick = () => { const memo = $("#mnote").value.trim(), tg = [...tagSel._m]; if (required && !memo && !tg.length) { toast("点个原因或写一句为什么", false); return; } closeModal(); onOk(tg, memo); };
+}
+function sourceOffBtn(sid) {
+  reasonModal("这场整场不剪？", "剩下的候选会一起标成不剪，原因会记进你的偏好，以后同类录像 AI 会少挑或不挑。在回收站里随时可以改回来。", TAGS.sourceOff, "整场不剪", async (tg, memo) => {
+    if (await act({ 动作: "整场不剪", id: sid, 标签: tg, 批注: memo }, "已确认整场不剪")) closeDrawer();
+  }, true);
+}
+function restOff(sid) {
+  reasonModal("剩下的候选都不剪？", "写一下为什么不要它们，AI 以后总结你的口味时能分清「不要」和「还没看」。", TAGS.pickOff, "都不剪", async (tg, memo) => {
+    if (await act({ 动作: "其余不剪", source_id: sid, 标签: tg, 批注: memo }, "已标记")) closeDrawer();
+  }, true);
+}
+function stamp() {
+  const v = $("#rv"), t = $("#why");
+  if (!v || !t) return;
+  const s = Math.floor(v.currentTime);
+  t.value += (t.value ? "\n" : "") + String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0") + " ";
+  t.focus();
+}
+async function dropCut(id) {
+  const r = (($("#why") || {}).value || "").trim(), tags = tagSel["rv-" + id] || [];
+  if (!r && !tags.length) { toast("不要这条的话，点个不满意的标签或在文本框里写一句为什么", false); const w = $("#why"); if (w) w.focus(); return; }
+  modal("这条成片不要了？", "不再重剪，也不会发。视频文件保留，在回收站里随时可以改回。", "不要了", async () => {
+    const j = await post({ 动作: "成片不要了", id, 标签: tags, 批注: r });
+    if (!j.成功) { toast(j.输出 || j.错误 || "操作未生效", false); return; }
+    afterGate(id, "review", "已标记不要，原因记下了");
+  }, true);
+}
 function tagRow(key, list) {
   const on = tagSel[key] || [];
   return `<div class="tags">${list.map(t => `<span class="tag ${on.includes(t) ? "on" : ""}" onclick="toggleTag('${key}','${t}')">${t}</span>`).join("")}</div>`;
@@ -3825,18 +4024,19 @@ function renderDrawerKeep() {
 function nextBox(x) {
   const { k, ps } = x, id = k.clip_id;
   if (x.state === "off") {
-    return `<div class="task-panel"><div class="task-lead">已移入回收站</div><div class="btns"><button class="btn sm" onclick="act({动作:'切片状态',id:'${id}',状态:'候选'},'已恢复')">恢复至挑片段</button><button class="btn sm bad" onclick="deleteRecord('clip','${esc(id)}','${esc(k.标题)}')">${ic("trash", 13)} 从 SQLite 彻底移除</button></div></div>`;
+    return `<div class="task-panel"><div class="task-lead">已移入回收站</div><div class="btns">${k.状态 === "放弃" ? restoreBtn("clip", k) : ps.filter(p => p.状态 === "已废弃").map(p => `<button class="btn sm" onclick="act({动作:'发布状态',id:'${esc(p.publish_id)}',状态:'草稿'},'已改回草稿')">${esc(p.平台)} 改回草稿</button>`).join("")}<button class="btn sm bad" onclick="deleteRecord('clip','${esc(id)}','${esc(k.标题)}')">${ic("trash", 13)} 从 SQLite 彻底移除</button></div></div>`;
   }
   switch (x.col) {
     case "pick":
       return `<div class="task-panel me">
         <div class="task-lead">第一步 · 这段要剪成短视频吗？</div>
-        ${k.预览.文件 ? `<video controls preload="metadata" data-s="${k.预览.起 || 0}" data-e="${k.预览.止 || 0}" src="${file(k.预览.文件)}"></video>` : `<div class="callout">${esc(k.开头钩子 || k.概要 || "候选片段")}</div>`}
+        ${k.预览.文件 ? `<video controls preload="metadata" data-s="${k.预览.起 || 0}" data-e="${k.预览.止 || 0}" src="${file(k.预览.文件)}#t=${k.预览.起 || 0},${k.预览.止 || ""}"></video><div class="dim" id="vmsg" style="font-size:12px;margin-top:6px">只播这一段（${esc(k.起始)}–${esc(k.结束)}），到结尾自动停。来源：${esc(k.预览.文件.split("/").pop())}</div>` : `<div class="callout warn">${esc(k.预览.错误 || k.开头钩子 || k.概要 || "找不到原片，没法预览")}</div>`}
         <label class="f">给 AI 的剪辑嘱咐（可不填）</label>
         <textarea id="req" placeholder="例如：开头直接放最冲突那句；控制在 70 秒以内">${esc(k.剪辑要求 || "")}</textarea>
         <div class="btns" style="margin-top:14px">
           <button class="btn pri" onclick="pickOne('${id}','待剪')">${ic("scissors", 14)} 剪这段</button>
           <button class="btn" onclick="pickOne('${id}','放弃')">不剪，跳过</button>
+          ${S.切片.filter(c => c.source_id === k.source_id && c.状态 === "候选").length > 1 ? `<button class="btn sm" style="margin-left:auto" onclick="restOff('${esc(k.source_id)}')">剩下候选都不剪</button>` : ""}
         </div>
         <details style="margin-top:14px"><summary>如果不剪，顺手标个原因（可选）</summary>${tagRow("off-" + id, TAGS.pickOff)}</details>
       </div>`;
@@ -3849,18 +4049,21 @@ function nextBox(x) {
           <button class="btn pri" onclick="review('${id}','通过')">${ic("check", 15)} 成片通过，下一步做封面</button>
         </div>
         <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border-subtle)">
-          <label class="f" style="margin-top:0">不满意？勾选问题让 AI 重剪</label>
+          <label class="f" style="margin-top:0">不满意？勾选问题让 AI 重剪（已重剪 ${k.重剪次数 || 0} 次，满 ${S.配置.重剪上限 || 3} 次转人工）</label>
           ${tagRow("rv-" + id, TAGS.review)}
           <textarea id="why" placeholder="写下哪里要改，例如：00:18 停顿太久；字幕错字"></textarea>
           <div class="btns" style="margin-top:10px">
             <button class="btn bad" onclick="review('${id}','打回')">打回重剪</button>
-            <button class="btn sm" onclick="act({动作:'切片状态',id:'${esc(id)}',状态:'放弃',备注:'看片后决定放弃'},'已放弃该片段').then(()=>closeDrawer())">放弃这条不要了</button>
-            <button class="btn sm bad" onclick="deleteRecord('clip','${esc(id)}','${esc(k.标题)}')">${ic("trash", 13)} 从 SQLite 移除</button>
+            <button class="btn sm" onclick="dropCut('${esc(id)}')">这条不要了</button>
+            <button class="btn sm" onclick="stamp()">插入当前播放时间</button>
+            <button class="btn sm bad" style="margin-left:auto" onclick="deleteRecord('clip','${esc(id)}','${esc(k.标题)}')">${ic("trash", 13)} 从 SQLite 移除</button>
           </div>
         </div>
       </div>`;
     case "coverpick": {
       const pub = activePubs(ps).find(p => p.状态 === "草稿" && !p.封面竖文件) || ps[0];
+      const tpl = (k.封面候选 || []).some(c => c.split("/").pop().includes("模板")) || /模板后备/.test(k.备注 || "");
+      const tplWhy = (k.备注 || "").split("\n").filter(l => l.includes("模板后备")).pop() || "";
       const mode = csMode[id] || "pick";
       const st = getCsState(id, k);
       const ratioLabels = { "3:4": "3:4 竖版 (1080×1440)", "4:3": "4:3 横版 (1440×1080)", "9:16": "9:16 全屏 (1080×1920)", "16:9": "16:9 宽屏 (1920×1080)" };
@@ -3882,6 +4085,7 @@ function nextBox(x) {
         </div>
 
         ${mode === "pick" ? `
+          ${tpl ? `<div class="callout warn" style="margin-bottom:10px">⚠️ 这次的候选是模板拼的，不是 AI 生图。${esc(tplWhy.replace(/^\[.*?\]\s*/, ""))}<br><span class="dim">修好生图后可在下方写一句「用 AI 生图重做」再点重新生成。</span></div>` : ""}
           <div class="dim">完整 3:4 比例展示（绝不裁切内容）；选中竖版后可直接采用，或点右侧进工坊改字/换比例/裁剪。</div>
           <div class="covers">
             ${k.封面候选.map(c => `<div class="cov ${coverSel[id] === c ? "sel" : ""}" onclick="coverSel['${id}']=this.dataset.c;renderDrawerKeep()" data-c="${esc(c)}">
@@ -4045,10 +4249,11 @@ function nextBox(x) {
         ${receipts.map(p => `<div class="pub-receipt">
           <b>${esc(p.平台)} 平台核对回执</b>${p.上次核对时间 ? ` <span style="opacity:0.75">(${esc(hm(p.上次核对时间))})</span>` : ""}：${esc(p.上次核对)}
         </div>`).join("")}
+        ${waitingPub ? `<div class="btns" style="margin-top:12px">${activePubs(ps).filter(p => p.状态 === "待发布").map(p => `<button class="btn sm" onclick="act({动作:'发布状态',id:'${esc(p.publish_id)}',状态:'草稿'},'已撤回授权')">撤回 ${esc(p.平台)} 的授权</button>`).join("")}</div>` : ""}
       </div>`;
     }
     default:
-      return `${k.成片 ? mediaShowcasePanel(k, ps, { title: "当前成片预览", showCopy: true }) : ""}<div class="task-panel"><div class="task-lead">${esc(x.label)}</div><div class="dim">该环节由 AI 自动处理，完成后会推进到下一步。</div></div>`;
+      return `${k.成片 ? mediaShowcasePanel(k, ps, { title: "当前成片预览", showCopy: true }) : ""}<div class="task-panel"><div class="task-lead">${k.卡住 ? "可能卡住了" : esc(x.label)}</div><div class="dim">${k.卡住 ? esc(k.卡住) : "该环节由 AI 自动处理，完成后会推进到下一步。"}</div>${x.state === "err" ? "" : stopBar(x)}</div>`;
   }
 }
 
@@ -4516,9 +4721,12 @@ function authorize(id) {
 
 function discard(id) {
   const ready = activePubs(pubsOf(id)).filter(p => p.状态 === "草稿");
-  modal("确定不发这条视频？", "本地成片文件仍会保留，随时可在回收站恢复。", "确认不发", async () => {
-    for (const p of ready) await post({ 动作: "发布状态", id: p.publish_id, 状态: "已废弃" });
-    afterGate(id, "auth", "已移入回收站");
+  reasonModal("确定不发这条视频？", "本地成片文件仍会保留，随时可在回收站恢复。原因会记进你的偏好。", TAGS.pubOff, "确认不发", async (tg, memo) => {
+    for (const p of ready) {
+      const j = await post({ 动作: "发布状态", id: p.publish_id, 状态: "已废弃", 标签: tg, 批注: memo });
+      if (!j.成功) { toast(p.平台 + "：" + (j.输出 || j.错误 || "操作未生效"), false); return load(); }
+    }
+    afterGate(id, "auth", "已移入回收站，原因记下了");
   }, true);
 }
 

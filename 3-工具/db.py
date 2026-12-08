@@ -25,10 +25,10 @@
 
 AI 代审:配置.json 的 "AI代审" 里某个关卡(挑选/看片/选封面/确认发布)被用户打开时,
 AI 可以用 --by AI代审 代替用户做这个关卡;没打开时一律拒绝。每次代审都记入 events。
-  python3 3-工具/db.py plan-slots                    给"待发布"的记录排定时时间(只读,不写库)
+  python3 3-工具/db.py plan-slots                    给"待发布"排定时时间并写进 publishes.发布时间
   python3 3-工具/db.py overlap <切片ID>               和同一场录像里其他在做的片段重叠了多少秒(只读)
   python3 3-工具/db.py checked <发布ID> "<在平台后台亲眼看到的内容>"   记一次"上次核对"(时间自动填)
-  python3 3-工具/db.py decide --关卡 挑选|看片|选封面|确认发布 --对象 <ID> [--采纳 ...] [--否定 ...] [--标签 太长,钩子弱] [--备注 ...] [--附件 ...] --by 人工
+  python3 3-工具/db.py decide --关卡 挑选|看片|选封面|确认发布|整场录像|中途不做|"AI 故障" --对象 <ID> [--采纳 ...] [--否定 ...] [--标签 太长,钩子弱] [--备注 ...] [--附件 ...] --by 人工
                                                      记一条"采纳/否定/备注"决策(工作台每个关卡都会写)
   python3 3-工具/db.py decisions                     列出全部决策(只读,偏好复盘用)
   python3 3-工具/db.py pref-done --by AI             偏好复盘做完后记下时间
@@ -76,18 +76,19 @@ def gate_of(kind, old, new):
 # ---------------- 状态机 ----------------
 # 每个状态 -> 允许转到的状态。标 * 的流转是人工关卡,只能 --by 人工。
 SOURCE_FLOW = {
-    "待整理": {"已整理", "需人工"},
-    "已整理": {"已复盘", "需人工"},
-    "已复盘": {"需人工"},
-    "需人工": {"待整理", "已整理", "已复盘"},
+    "待整理": {"已整理", "需人工", "已废弃*"},
+    "已整理": {"已复盘", "需人工", "已废弃*"},
+    "已复盘": {"需人工", "已整理*", "已废弃*"},     # 已整理 = 让 AI 重新复盘;已废弃 = 整场不剪(要写原因)
+    "需人工": {"待整理", "已整理", "已复盘", "已废弃*"},
+    "已废弃": {"已复盘*", "已整理*", "待整理*"},          # 改回:回到关掉之前那一步
 }
 CLIP_FLOW = {
     "候选": {"待剪*", "放弃*"},
     "待剪": {"剪辑中", "放弃*", "候选*"},
-    "剪辑中": {"已剪辑", "需人工", "待剪", "放弃*"},    # 剪辑中 -> 待剪 只用于"时长不达标/失败重剪",会计入重剪次数
-    "已剪辑": {"已通过*", "待剪*", "需人工", "放弃*"},  # 看片关卡:通过 / 打回(请用 review 命令) / 放弃
+    "剪辑中": {"已剪辑", "需人工", "待剪", "放弃*"},          # 剪辑中 -> 待剪 只用于"时长不达标/失败重剪",会计入重剪次数
+    "已剪辑": {"已通过*", "待剪*", "需人工", "放弃*"},  # 看片关卡:通过 / 打回(请用 review 命令) / 成片不要了
     "已通过": {"放弃*"},
-    "放弃": {"候选*"},
+    "放弃": {"候选*", "待剪*", "已剪辑*", "已通过*"},     # 改回:回到关掉之前那一步
     "需人工": {"候选*", "待剪*", "已剪辑*", "放弃*"},
 }
 PUB_FLOW = {
@@ -111,6 +112,7 @@ NEW_COLUMNS = {
         "成片文件": "TEXT", "字幕文件": "TEXT", "剪辑工具": "TEXT", "剪辑工程": "TEXT",
         "封面字候选": "TEXT", "封面字": "TEXT", "封面道具": "TEXT", "剪辑标准版本": "TEXT",
         "剪辑要求": "TEXT",            # 用户挑片段时写给 AI 的要求(和"备注"分开:备注是处理记录)
+        "来源文件": "TEXT",            # 片段出自 转录文件/ 里的哪个视频(文件名,可不带扩展名);一场多段录像时必填
         "创建时间": "TEXT", "更新时间": "TEXT"},
     "publishes": {"包装标准版本": "TEXT", "封面竖": "TEXT", "封面横": "TEXT",
                   "后台链接": "TEXT",            # 发布前:平台作品管理页;发布后仍保留
@@ -128,7 +130,9 @@ LOGIN_URL = {"抖音": "https://creator.douyin.com/", "小红书": "https://crea
 DECISIONS = """CREATE TABLE IF NOT EXISTS decisions (
   id INTEGER PRIMARY KEY AUTOINCREMENT, 时间 TEXT, 关卡 TEXT, 对象ID TEXT,
   采纳 TEXT, 否定 TEXT, 标签 TEXT, 备注 TEXT, 附件 TEXT, 操作者 TEXT)"""
-GATE_NAMES = ("挑选", "看片", "选封面", "确认发布")
+GATE_NAMES = ("整场录像", "挑选", "看片", "选封面", "确认发布", "中途不做")   # 整场录像:整场不剪 / 让 AI 重新复盘;中途不做:AI 环节里你决定不要了
+FAULT_GATE = "AI 故障"   # AI 环节出问题被你关掉:单独统计,不算进口味偏好
+DECIDE_GATES = GATE_NAMES + (FAULT_GATE,)
 EVENTS = """CREATE TABLE IF NOT EXISTS events (
   id INTEGER PRIMARY KEY AUTOINCREMENT, 时间 TEXT, 对象 TEXT, 对象ID TEXT,
   动作 TEXT, 旧值 TEXT, 新值 TEXT, 操作者 TEXT, 备注 TEXT)"""
@@ -285,6 +289,9 @@ def pending(c):
                 files.append(f.name)
     add("0-整理", "AI", files, "待加工文件夹里有已录完、未整理的录像")
     add("1-复盘选片", "AI", q("select source_id from sources where 状态='已整理'"), "素材已整理,待转写、复盘、挑候选切片")
+    add("人工-零候选", "人工", q("select s.source_id from sources s where s.状态='已复盘' and not exists "
+                              "(select 1 from clips k where k.source_id=s.source_id)"),
+        "复盘没挑出可剪的片段:确认整场不剪(写原因),或让 AI 重新复盘")
     gate = lambda g, human, ai: (("AI", ai) if gate_on(g) else ("人工", human))
     w, n = gate("挑选", "人工-挑选", "代审-挑选")
     add(n, w, q("select clip_id from clips where 状态='候选'"),
@@ -397,8 +404,8 @@ def cmd_list(a):
 
 
 def check_by(by):
-    if by not in ("AI", "人工", "AI代审"):
-        die("--by 只能是 AI、人工 或 AI代审")
+    if by not in ("AI", "人工", "AI代审", "监测"):
+        die("--by 只能是 AI、人工、AI代审 或 监测")
 
 
 def transition(c, kind, oid, new, by, note=""):
@@ -413,7 +420,9 @@ def transition(c, kind, oid, new, by, note=""):
     plain = {s.rstrip("*") for s in allowed}
     if new not in plain:
         die(f"{oid}:不允许从'{old}'改到'{new}'。允许:" + "、".join(sorted(s.rstrip('*') + ('(仅人工)' if s.endswith('*') else '') for s in allowed)))
-    if (new + "*") in allowed and by != "人工":
+    # 监测自动重试:仅允许 发布「需人工」→「待发布」(扫码类由 watch 侧过滤)
+    monitor_ok = by == "监测" and kind == "pub" and old == "需人工" and new == "待发布"
+    if (new + "*") in allowed and by != "人工" and not monitor_ok:
         g = gate_of(kind, old, new)
         if not (by == "AI代审" and g and gate_on(g)):
             hint = f"(用户可在工作台打开「AI 代审·{g}」)" if g else ""
@@ -422,7 +431,7 @@ def transition(c, kind, oid, new, by, note=""):
         by = "AI"
     extra = {}
     if kind == "clip" and new == "已剪辑":
-        lo, hi = CFG.get("成片时长", [60, 90])
+        lo, hi = CFG.get("成片时长", [60, 180])
         d = r["成片时长_秒"]
         if not r["成片文件"]:
             die(f"{oid}:还没登记成片文件(update clip {oid} 成片文件=...),不能提交看片")
@@ -521,7 +530,7 @@ def cmd_review(a):
     if r["状态"] != "已剪辑":
         die(f"{a.id} 当前是'{r['状态']}',只有'已剪辑'的切片能看片")
     if a.result == "通过":
-        lo, hi = CFG.get("成片时长", [60, 90])
+        lo, hi = CFG.get("成片时长", [60, 180])
         d = r["成片时长_秒"]
         if d is None or not (lo <= float(d) <= hi):
             die(f"{a.id} 成片时长 {d} 秒不在 {lo}–{hi} 秒内,按规则不能通过,请打回重剪")
@@ -611,8 +620,8 @@ def record_decision(c, gate, oid, adopt="", reject="", tags="", note="", files="
 
 def cmd_decide(a):
     check_by(a.by)
-    if a.关卡 not in GATE_NAMES:
-        die("关卡只能是:" + "、".join(GATE_NAMES))
+    if a.关卡 not in DECIDE_GATES:
+        die("关卡只能是:" + "、".join(DECIDE_GATES))
     c = conn()
     record_decision(c, a.关卡, a.对象, a.采纳, a.否定, a.标签, a.备注, a.附件, a.by)
     c.commit()
@@ -658,26 +667,35 @@ def cmd_add_source(a):
     print(f"✅ 新建素材 {sid}")
 
 
-CLIP_FIELDS = ["标题", "开头钩子", "概要", "理由", "起始", "结束", "原始时长_秒", "优先级", "选题类型", "钩子类型", "时效性"]
+CLIP_FIELDS = ["标题", "开头钩子", "概要", "理由", "起始", "结束", "原始时长_秒", "优先级", "选题类型", "钩子类型", "时效性", "来源文件"]
 
 
 def cmd_add_clips(a):
     data = load_json(a.file)
     c = conn()
     src = row(c, "source", data["source_id"])
-    pre = PREFIX[src["来源"]]
     day = src["日期"].replace("-", "")
+    sid_tail = src["source_id"].split("-", 1)[1]  # 20261126 或 20261126-2
     start = c.execute("select count(*) from clips where source_id=?", (src["source_id"],)).fetchone()[0]
+    fields = [k for k in CLIP_FIELDS if k in cols(c, "clips")]
+    tdir = ROOT / "工作区" / src["source_id"] / "转录文件"
+    videos = {p.stem for p in tdir.iterdir() if p.suffix.lower() in VIDEO_EXT} if tdir.is_dir() else set()
     made = []
     for i, it in enumerate(data["clips"], start + 1):
         miss = [k for k in ("标题", "起始", "结束", "选题类型", "钩子类型") if not it.get(k)]
         if miss:
             die(f"第 {i - start} 条缺字段:{miss}")
-        cid = f"{pre}-{day}-{i:02d}"
+        if it.get("来源文件"):
+            it["来源文件"] = pathlib.Path(str(it["来源文件"]).strip()).stem
+            if videos and it["来源文件"] not in videos:
+                die(f"第 {i - start} 条的来源文件「{it['来源文件']}」不在 {tdir.relative_to(ROOT)} 里。可选:" + "、".join(sorted(videos)))
+        elif len(videos) > 1:
+            die(f"第 {i - start} 条缺「来源文件」:这场有 {len(videos)} 段录像,要写明出自哪一段(文件名):" + "、".join(sorted(videos)))
+        cid = f"{src['source_id']}-{i:02d}"            # 同一天有第 2 场(素材 ID 带 -2)时,片段编号也带上,不会撞号
         c.execute("insert into clips (clip_id,来源,source_id,原编号,状态,重剪次数,创建时间,更新时间," +
-                  ",".join(CLIP_FIELDS) + ") values (" + ",".join("?" * (8 + len(CLIP_FIELDS))) + ")",
-                  (cid, src["来源"], src["source_id"], f"{day}-{i:02d}", "候选", 0, now(), now(),
-                   *[it.get(k) for k in CLIP_FIELDS]))
+                  ",".join(fields) + ") values (" + ",".join("?" * (8 + len(fields))) + ")",
+                  (cid, src["来源"], src["source_id"], f"{sid_tail}-{i:02d}", "候选", 0, now(), now(),
+                   *[it.get(k) for k in fields]))
         log(c, "clip", cid, "新建", None, "候选", "AI")
         made.append(cid)
     c.commit()
@@ -733,37 +751,63 @@ def cmd_add_metrics(a):
 
 
 def cmd_plan_slots(a):
+    """按配置.发布排期给待发布排定时:每天最多 N 条(默认=时间点个数),占满则顺延下一天。
+    新排出的时间直接写进 publishes.发布时间(不再只打印 SLOT)。"""
     c = conn()
-    s = CFG.get("发布排期", {"时间点": ["10:00", "12:00"], "最少提前小时": 2, "最多天数": 14})
+    s = CFG.get("发布排期", {"时间点": ["10:00", "12:00"], "每天最多条数": 2, "最少提前小时": 2, "最多天数": 14})
+    points = s.get("时间点") or ["10:00", "12:00"]
+    day_cap = int(s.get("每天最多条数") or len(points))
     t = datetime.now(TZ)
     earliest, latest = t + timedelta(hours=s["最少提前小时"]), t + timedelta(days=s["最多天数"])
-    taken = {}
+    taken = {}       # 平台 -> set("YYYY-MM-DD HH:MM")
+    day_count = {}   # 平台 -> {"YYYY-MM-DD": n}
+    wrote = 0
+
+    def mark(plat, pt):
+        k = pt.strftime("%Y-%m-%d %H:%M")
+        d = pt.strftime("%Y-%m-%d")
+        taken.setdefault(plat, set()).add(k)
+        day_count.setdefault(plat, {})
+        day_count[plat][d] = day_count[plat].get(d, 0) + 1
+
     for r in c.execute("select 平台,发布时间 from publishes where 状态 in ('已定时','已发布') and 发布时间 is not null"):
         pt = parse_t(r[1])
         if pt:
-            taken.setdefault(r[0], set()).add(pt.strftime("%Y-%m-%d %H:%M"))
+            mark(r[0], pt)
     for r in c.execute("select publish_id,平台,发布时间 from publishes where 状态='待发布' order by 更新时间,publish_id"):
         pt = parse_t(r["发布时间"])
         if pt and earliest <= pt <= latest:
             print(f"SLOT {r['publish_id']} {pt.strftime('%Y-%m-%d %H:%M')} 已填(用户手填,原样尊重)")
-            taken.setdefault(r["平台"], set()).add(pt.strftime("%Y-%m-%d %H:%M"))
+            mark(r["平台"], pt)
             continue
         got = None
         for day in range(s["最多天数"] + 1):
-            for hm in s["时间点"]:
+            day_dt = t + timedelta(days=day)
+            dkey = day_dt.strftime("%Y-%m-%d")
+            if day_count.get(r["平台"], {}).get(dkey, 0) >= day_cap:
+                continue  # 当天已满 → 顺延下一天
+            for hm in points:
                 h, m = map(int, hm.split(":"))
-                cand = (t + timedelta(days=day)).replace(hour=h, minute=m, second=0, microsecond=0)
+                cand = day_dt.replace(hour=h, minute=m, second=0, microsecond=0)
                 k = cand.strftime("%Y-%m-%d %H:%M")
                 if earliest <= cand <= latest and k not in taken.get(r["平台"], set()):
-                    got = k
+                    got = cand
                     break
             if got:
                 break
         if got:
-            taken.setdefault(r["平台"], set()).add(got)
-            print(f"SLOT {r['publish_id']} {got} 排定")
+            mark(r["平台"], got)
+            iso = got.strftime("%Y-%m-%dT%H:%M:00+08:00")
+            c.execute("update publishes set 发布时间=?, 更新时间=? where publish_id=?",
+                      (iso, now(), r["publish_id"]))
+            log(c, "pub", r["publish_id"], "plan-slots 写库", r["发布时间"], iso, "AI", "排期写入发布时间")
+            wrote += 1
+            print(f"SLOT {r['publish_id']} {got.strftime('%Y-%m-%d %H:%M')} 排定(已写库)")
         else:
             print(f"FULL {r['publish_id']} {s['最多天数']} 天内没有空位,应标需人工")
+    if wrote:
+        c.commit()
+        print(f"已写入 {wrote} 条发布时间")
 
 
 def main():

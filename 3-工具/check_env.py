@@ -167,6 +167,20 @@ plats = CFG.get("发布平台", ["抖音"])
 add(G, "平台已登录(只能真实打开一次确认)", False, "用户",
     f"在 ego lite 里登录这些平台的创作者中心:{'、'.join(plats)}", level="⚠️")
 
+# ---------- 发布上传硬项 ----------
+G = "发布上传"
+tmp = ROOT / "data" / "tmp"
+if fix_mode:
+    tmp.mkdir(parents=True, exist_ok=True)
+compress = ROOT / "3-工具" / "脚本" / "compress_for_upload.sh"
+add(G, "压缩脚本存在", compress.is_file(), "AI", "确认仓库含 3-工具/脚本/compress_for_upload.sh")
+add(G, "ffmpeg 可用于压副本", bool(which("ffmpeg")), "AI", ff_fix)
+tmp_ok = tmp.is_dir() and os.access(tmp, os.W_OK)
+add(G, "data/tmp 可写(放上传临时副本)", tmp_ok, "AI",
+    "运行 `python3 3-工具/check_env.py --fix` 或 `mkdir -p data/tmp`")
+add(G, "大文件必须压副本(开工硬项)", True, "AI",
+    detail=f"阈值 {CFG.get('发布压副本阈值MB', 30)}MB,见 6-发布.md / compress_for_upload.sh", level="⚠️")
+
 # ---------- 项目文件夹与数据库 ----------
 G = "项目文件夹"
 for key, default in (("待加工目录", "待加工"), ("成片目录", "成片"), ("工作区目录", "工作区"),

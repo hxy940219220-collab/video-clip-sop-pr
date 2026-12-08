@@ -205,6 +205,60 @@ who = s.execute("select 操作者 from events where 对象ID='课-20990101-03' o
 s.close()
 check("C 代审的操作记为'AI代审'", who == "AI代审", who)
 env.pop("SOP_CFG")
+# 0 候选:复盘写完没挑出片段 → 等用户确认整场不剪(要写原因)或让 AI 重新复盘
+Z = "课-20990101-2"
+expect("新建第二场素材", ["add-source", "--来源", "课程", "--日期", "2099-01-01", "--序号", "2", "--标题", "碎片", "--状态", "已整理"])
+expect("写入 0 个候选", ["add-clips", j("z.json", {"source_id": Z, "clips": []})], contains="写入 0 条")
+expect("复盘完成(0 候选)", ["set", "source", Z, "已复盘", "--by", "AI"])
+check("C 0 候选 → 出现在'人工-零候选'", in_next("人工-零候选", Z))
+expect("AI 不能代替用户整场不剪", ["set", "source", Z, "已废弃", "--by", "AI"], ok=False, contains="人工关卡")
+expect("用户让 AI 重新复盘:已复盘→已整理", ["set", "source", Z, "已整理", "--by", "人工"])
+check("C 重新复盘 → 回到 1-复盘选片 待办", in_next("1-复盘选片", Z) and not in_next("人工-零候选", Z))
+expect("再次复盘完成", ["set", "source", Z, "已复盘", "--by", "AI"])
+expect("用户确认整场不剪:已复盘→已废弃", ["set", "source", Z, "已废弃", "--by", "人工", "--note", "【课前碎片】"])
+check("C 整场不剪 → 不再出现在任何待办", not any(Z in " ".join(x["对象"]) for x in json.loads(run("next", "--json")[1])))
+expect("整场不剪可以改回", ["set", "source", Z, "已复盘", "--by", "人工"])
+expect("记一条整场录像决策", ["decide", "--关卡", "整场录像", "--对象", Z, "--否定", Z, "--标签", "课前碎片", "--by", "人工"])
+expect("成片不要了:已剪辑→放弃(仅人工)", ["set", "clip", "课-20990101-02", "放弃", "--by", "AI"], ok=False)
+# AI 环节手动关掉(不做了):只有人工能关;改回时回到关掉之前那一步;两类原因分开记
+X = "课-20990101-4"
+expect("新建第四场素材(排队整理)", ["add-source", "--来源", "课程", "--日期", "2099-01-01", "--序号", "4", "--标题", "排队", "--状态", "待整理"])
+expect("AI 不能自己关掉排队整理的录像", ["set", "source", X, "已废弃", "--by", "AI"], ok=False, contains="人工关卡")
+expect("用户关掉排队整理的录像:待整理→已废弃", ["set", "source", X, "已废弃", "--by", "人工", "--note", "工作台:不做了(AI 出问题·整理录像)"])
+expect("改回到排队整理:已废弃→待整理", ["set", "source", X, "待整理", "--by", "人工"])
+expect("AI 开始剪:待剪→剪辑中", ["set", "clip", "课-20990101-03", "剪辑中", "--by", "AI"])
+expect("AI 不能自己关掉剪辑中的片段", ["set", "clip", "课-20990101-03", "放弃", "--by", "AI"], ok=False, contains="人工关卡")
+expect("用户关掉剪到一半的片段:剪辑中→放弃", ["set", "clip", "课-20990101-03", "放弃", "--by", "人工", "--note", "工作台:不做了(不想要了·剪辑)"])
+sys.path.insert(0, str(ROOT / "3-工具" / "工作台"))
+import server  # noqa: E402
+s = sqlite3.connect(sim)
+check("C 改回时找到关掉之前那一步(剪辑中算回待剪)", server.state_before(s, "clip", "课-20990101-03", "放弃") == "待剪")
+s.close()
+expect("改回:放弃→待剪", ["set", "clip", "课-20990101-03", "待剪", "--by", "人工"])
+expect("记一条中途不做(算口味)", ["decide", "--关卡", "中途不做", "--对象", X, "--否定", X, "--标签", "时效过了", "--by", "人工"])
+expect("记一条 AI 故障(不算口味)", ["decide", "--关卡", "AI 故障", "--对象", X, "--否定", X, "--标签", "卡住不动", "--by", "人工"])
+# 一场多段录像:候选必须写来源文件;预览按来源文件找视频(文件名带空格也行)
+M = "课-20990101-3"
+vdir = ROOT / "工作区" / M / "转录文件"
+vdir.mkdir(parents=True, exist_ok=True)
+for n in ("2099-01-01 10-01-31.mp4", "2099-01-01 10-19-56.mp4"):
+    (vdir / n).write_bytes(b"")
+try:
+    expect("新建多段录像素材", ["add-source", "--来源", "课程", "--日期", "2099-01-01", "--序号", "3", "--标题", "多段", "--状态", "已整理"])
+    expect("多段录像:候选缺来源文件被拒", ["add-clips", j("m1.json", {"source_id": M, "clips": [clip]})], ok=False, contains="来源文件")
+    expect("多段录像:来源文件写错被拒", ["add-clips", j("m2.json", {"source_id": M, "clips": [{**clip, "来源文件": "2099-01-01"}]})], ok=False)
+    expect("多段录像:写了来源文件(带空格、带扩展名)", ["add-clips", j("m3.json", {"source_id": M, "clips": [{**clip, "来源文件": "2099-01-01 10-19-56.json"}]})])
+    sys.path.insert(0, str(ROOT / "3-工具" / "工作台"))
+    import server  # noqa: E402
+    old = {"source_id": M, "理由": "金句强。来源文件:2099-01-01 10-19-56.json;优先级高"}
+    got, _ = server.preview_file(old)
+    check("C 预览:老数据从理由里认出带空格的来源文件", (got or "").endswith("10-19-56.mp4"), str(got))
+    got, _ = server.preview_file({"source_id": M, "理由": "金句强。来源文件\uff1a2099-01-01 10-01-31\uff1b优先级高"})
+    check("C 预览:中文冒号、分号也认得出", (got or "").endswith("10-01-31.mp4"), str(got))
+    got, err = server.preview_file({"source_id": M, "理由": "没写来源"})
+    check("C 预览:多段录像对不上时不乱猜,给出原因", got is None and bool(err), str(err))
+finally:
+    shutil.rmtree(ROOT / "工作区" / M, ignore_errors=True)
 shutil.rmtree(tmpd)
 
 print("\n== D 本机环境(详见 python3 3-工具/check_env.py)")

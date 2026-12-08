@@ -28,4 +28,6 @@ print("\n".join(dict.fromkeys(out)))
 PY
 )
 CLI="$(command -v cursor-agent || command -v agent)"
-exec "$CLI" -p "$1" --output-format stream-json --force --trust --approve-mcps --workspace "$PWD" "${DIRS[@]}" < /dev/null
+# 默认不用 Opus:周额度用尽时会 ActionRequiredError。可用配置.json 的 Cursor模型 覆盖。
+MODEL="$(python3 -I -c "import json;print(json.load(open('配置.json')).get('Cursor模型') or 'composer-2.5')" 2>/dev/null || echo composer-2.5)"
+exec "$CLI" -p "$1" --model "$MODEL" --output-format stream-json --force --trust --approve-mcps --workspace "$PWD" "${DIRS[@]}" < /dev/null

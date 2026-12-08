@@ -504,11 +504,25 @@ h1 .gold{background:linear-gradient(100deg,var(--gold),var(--gold2) 60%,var(--go
 .three p{font-size:14px;color:var(--tx2)}
 
 /* 安心 */
-.safe{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-top:46px}
+.safe{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:46px}
 .safe div{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:22px 18px}
 .safe .e{font-size:24px;margin-bottom:12px;display:block}
 .safe b{display:block;font-size:15.5px;margin-bottom:6px}
 .safe p{font-size:13.5px;color:var(--tx2)}
+
+/* 版本记录 */
+.vlog{max-width:860px;margin:46px auto 0;border-left:2px solid var(--line);padding-left:26px}
+.ve{position:relative;display:grid;grid-template-columns:130px 1fr;gap:18px;padding:0 0 30px}
+.ve::before{content:"";position:absolute;left:-33px;top:6px;width:12px;height:12px;border-radius:50%;background:var(--line2);border:2px solid var(--bg)}
+.ve.new::before{background:var(--gold);box-shadow:0 0 0 5px rgba(245,192,74,.18)}
+.vd{font-size:14px;color:var(--tx3);font-variant-numeric:tabular-nums;padding-top:2px}
+.vd span{display:inline-block;margin-left:8px;font-size:12px;color:#111;background:var(--gold);border-radius:10px;padding:0 8px;font-weight:600}
+.vb b{display:block;font-size:16.5px;margin-bottom:6px}
+.vb p,.vb li{font-size:14.5px;color:var(--tx2)}
+.vb ul{padding-left:18px;display:grid;gap:7px}
+.vb li b{display:inline;font-size:inherit;color:var(--tx);margin:0}
+.ve.new .vb{background:var(--card);border:1px solid rgba(245,192,74,.35);border-radius:var(--r);padding:18px 20px}
+@media (max-width:600px){.ve{grid-template-columns:1fr;gap:6px}}
 
 /* FAQ */
 .faq{max-width:820px;margin:46px auto 0}
@@ -575,6 +589,7 @@ footer a:hover{color:var(--gold)}
       <a href="#how">怎么跑</a>
       <a href="#get">能拿到什么</a>
       <a href="#form">新形态</a>
+      <a href="#log">版本记录</a>
       <a href="#faq">常见问题</a>
     </div>
     <a class="gh" href="https://github.com/CrazyGoudanli/video-clip-sop" target="_blank" rel="noopener">
@@ -704,7 +719,7 @@ footer a:hover{color:var(--gold)}
           <div><span>小红书</span><em>明天 12:00 ✓</em></div>
           <div><span>B站</span><em>明天 12:00 ✓</em></div>
         </div></div>
-        <b>排好的定时发布</b><p>在各平台后台设好定时，再逐个回去核对，确认真的排上了。</p>
+        <b>排好的定时发布</b><p>在各平台后台设好定时，再逐个回去核对，确认真的排上了。每个平台每天最多 2 条，排满了自动顺延到第二天。</p>
       </div>
     </div>
   </div>
@@ -745,6 +760,33 @@ footer a:hover{color:var(--gold)}
       <div class="rv"><span class="e">💰</span><b>要花钱就停</b><p>任何会扣积分、要付费的地方，都先停下问你。</p></div>
       <div class="rv"><span class="e">🎞️</span><b>原片不动</b><p>原始录像只挪位置做归档，不删除、不修改。</p></div>
       <div class="rv"><span class="e">💻</span><b>数据在你电脑上</b><p>状态、记录、转写都在本机，转写也在本机跑，不上传。</p></div>
+      <div class="rv"><span class="e">🛑</span><b>随时喊停</b><p>任何一步觉得不对，点「不做了」就关掉；AI 正在做的会等它停下再关，以后还能改回来。</p></div>
+      <div class="rv"><span class="e">⏳</span><b>卡住会提醒</b><p>做太久、排太久、剪到一半断了，都会放进「等你处理」，不会悄悄卡在那。</p></div>
+      <div class="rv"><span class="e">🎯</span><b>宁缺毋滥</b><p>话说一半的、课前闲聊的不硬凑；一场里没有好段落，就告诉你“这场不剪”。</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 版本记录 -->
+<section id="log" style="padding-top:40px">
+  <div class="wrap">
+    <div style="text-align:center"><div class="eyebrow rv">版本记录</div><h2 class="rv">它一直在长</h2></div>
+    <div class="vlog">
+      <div class="ve new rv"><div class="vd">2026-11-29<span>最新</span></div><div class="vb"><b>能喊停、会提醒、更懂你要什么</b>
+        <ul>
+          <li><b>AI 的每一步都能喊停</b>：排队整理、转写复盘、剪辑、写文案做封面，点「不做了」就关掉；原因分「AI 出问题」和「我不想要了」，只有后者算你的口味。关掉的随时能改回原来那一步。</li>
+          <li><b>卡住自动提醒</b>：做太久、排太久、剪到一半断了，会标成「可能卡住了」放进等你处理，可以一键重试。</li>
+          <li><b>好的、不好的分开写</b>：挑片段、看成片、选封面、确认发布都拆成两块，各有标签和批注，AI 学你口味不会混。</li>
+          <li><b>预览只播这一段</b>：一场有好几段录像时，片段会记住出自哪个文件，预览不再播错。</li>
+          <li><b>选片更挑</b>：话题要说完，连着讲的合成一条，按抖音的赞、藏、评来挑；一场里没有好段落就 0 条，等你确认整场不剪或重新复盘。成片默认 1–3 分钟，可以改。</li>
+          <li><b>发布更稳</b>：每个平台每天最多 2 条，满了顺延到第二天；新增快手（实验中）。</li>
+          <li><b>局域网访问</b>：可选打开，同一 Wi‑Fi 下用手机看工作台，必须设密码。</li>
+          <li>直播录屏的 mkv 没有时长信息也能正常整理；修了几处误报。</li>
+        </ul></div></div>
+      <div class="ve rv"><div class="vd">2026-11-28</div><div class="vb"><b>有了官网，改为 MIT 协议</b><p>上线这个介绍页：模拟工作台自动演示、一句话安装。</p></div></div>
+      <div class="ve rv"><div class="vd">2026-11-26</div><div class="vb"><b>看得见 AI 在干嘛，记得住你的选择</b><p>工作台左下角实时显示 AI 在做什么；一步做完自动接下一步；出错按条冷却、不拖累别的；每个关卡的采纳、否定和批注都记下来，定期总结成你的偏好。新增 Cursor CLI 和 Pi 两种驱动 AI。</p></div></div>
+      <div class="ve rv"><div class="vd">2026-11-25</div><div class="vb"><b>第一版工作台</b><p>所有文件放在项目里，本地网页工作台看全流程，可以定时自动运行；封面改成文字加图形、不放真人。随后加上驱动 AI 和剪辑工具切换、自动处理开关、AI 代审开关。</p></div></div>
+      <div class="ve rv"><div class="vd">2026-11-23</div><div class="vb"><b>第一次公开</b><p>把流程、标准、工具三层整理成任何 AI 都读得懂的模板。</p></div></div>
     </div>
   </div>
 </section>
@@ -756,9 +798,10 @@ footer a:hover{color:var(--gold)}
     <div class="faq">
       <details class="rv"><summary>要花钱吗？</summary><p>项目本身开源免费（MIT 协议）。转写在你电脑上跑，不花钱；剪片之前主要用的是你 AI 账号的额度。剪辑时用的 ChatCut 如果要扣积分，会先停下来问你。</p></details>
       <details class="rv"><summary>需要什么电脑和软件？</summary><p>目前只支持 Mac（Apple 芯片），需要安装 ChatCut 来剪辑，再加上一个支持的 AI Agent：Claude Code（推荐）、Codex、Cursor CLI 或 Pi。缺什么，它会帮你检查、能装的直接装。</p></details>
-      <details class="rv"><summary>适合什么样的视频？</summary><p>课程、直播、访谈、论坛这类长录像最合适，会被剪成竖屏短视频。剪多长、什么风格、发哪些平台，都可以在第一次启动时告诉它，之后也能随时改。</p></details>
-      <details class="rv"><summary>支持哪些平台？</summary><p>抖音、视频号、小红书、B站、快手，想发哪几个自己选。发布通过浏览器完成，登录由你自己来。</p></details>
-      <details class="rv"><summary>会不会自己乱发、乱改？</summary><p>不会。默认在挑片段、看成片、选封面、确认发布这 4 步等你拍板；发布只会设成定时；标准的修改只提建议，你同意后才生效。想更省心，可以逐个打开「AI 代审」开关。</p></details>
+      <details class="rv"><summary>适合什么样的视频？</summary><p>课程、直播、访谈、论坛这类长录像最合适，会被剪成竖屏短视频。默认每条 1–3 分钟，以把一个话题说完为准；剪多长、什么风格、发哪些平台，都可以在第一次启动时告诉它，之后也能随时改。</p></details>
+      <details class="rv"><summary>支持哪些平台？</summary><p>抖音最成熟；视频号、小红书、B站、快手还在实验中，可能偶尔要你在发布页手动补一两步。想发哪几个自己选。发布通过浏览器完成，登录由你自己来。</p></details>
+      <details class="rv"><summary>会不会自己乱发、乱改？</summary><p>不会。默认在挑片段、看成片、选封面、确认发布这 4 步等你拍板；发布只会设成定时；标准的修改只提建议，你同意后才生效。想更省心，可以逐个打开「AI 代审」开关。AI 做到一半觉得不对，也能随时点「不做了」关掉。</p></details>
+      <details class="rv"><summary>能在手机或另一台电脑上看工作台吗？</summary><p>可以。在配置里打开「工作台局域网」，同一个 Wi‑Fi 下的设备就能打开工作台；打开前必须先设一个密码，没设密码不让开。默认只有本机能看。</p></details>
       <details class="rv"><summary>我不会写代码，能用吗？</summary><p>能。复制上面那一句话交给你的 AI，它会一步步问你几个问题、帮你装好。日常用本地的网页工作台点按钮就行，不用碰命令行。</p></details>
     </div>
   </div>
@@ -865,7 +908,7 @@ scene(document.querySelector(".scE"),[[300,c=>c.S(1)]],true);
 
 /* ===== 怎么跑:模拟工作台 ===== */
 const RAIL=[["📥","收件","ai"],["🗂","整理","ai"],["🎧","速记复盘","ai"],["👆","挑片段","me"],["✂️","剪辑","ai"],["👀","看成片","me"],["✍️","写文案","ai"],["🎨","做封面","ai"],["🖼️","选封面","me"],["✅","确认发布","me"],["⏰","定时发布","ai"],["📊","数据复盘","ai"]];
-const CANDS=[["90% 的人用 AI，第一句就问错了","00:12:20","72 秒","★★★★★"],["一个好提示词，顶你十个助理","00:31:55","85 秒","★★★★"],["新手最容易踩的 3 个坑","00:52:47","68 秒","★★★★★"],["我一天剪 10 条视频的秘密","01:05:30","90 秒","★★★"],["别再让 AI 给你写废话了","01:26:40","64 秒","★★★★"],["AI 做 PPT，最强的不是排版","01:39:05","77 秒","★★★"]];
+const CANDS=[["90% 的人用 AI，第一句就问错了","00:12:20","1分52秒","★★★★★"],["一个好提示词，顶你十个助理","00:31:55","2分10秒","★★★★"],["新手最容易踩的 3 个坑","00:52:47","1分28秒","★★★★★"],["我一天剪 10 条视频的秘密","01:05:30","2分45秒","★★★"],["别再让 AI 给你写废话了","01:26:40","1分05秒","★★★★"],["AI 做 PPT，最强的不是排版","01:39:05","1分40秒","★★★"]];
 const TS=[["00:02:11","大家好，今天这节课我们聊 AI 工具……",0],["00:12:20","90% 的人用 AI，第一句话就问错了",1],["00:18:41","你把它当搜索引擎，它就只能给你搜索结果",0],["00:25:10","这里插一句，下周的课改到周四……",0],["00:31:55","一个好的提示词，能顶你十个助理",1],["00:40:02","（课间休息）",0],["00:52:47","新手最容易踩的 3 个坑，第一个是……",1],["01:05:30","我现在一天能剪 10 条视频，靠的是……",1],["01:17:12","有同学问免费版够不够用……",0],["01:26:40","别再让 AI 给你写废话了",1],["01:39:05","做 PPT，AI 最强的不是排版",1],["01:52:18","好，今天就到这里，下课",0]];
 const phone=(t,s)=>`<div class="phone"><div class="pt">${t}</div><div class="blob"></div><div class="sb">${s}</div><div class="pb"><i></i></div></div>`;
 const cover=(shp,t)=>`<div class="cov"><span class="shp ${shp}"></span><b>${t}</b></div>`;
@@ -887,8 +930,8 @@ const SIM=[
  {say:"等你拍板：6 个候选里，挑出要剪的",aiSay:"AI 代审：按你的选题标准，挑了最好的 3 条",h:`<div class="cl">${CANDS.map(([t,a,b,st])=>`<div class="ci"><span class="bx"></span><span>${t}</span><span class="tm">${a} · ${b}</span><span class="st">${st}</span></div>`).join("")}<div class="go">去剪这 3 条</div></div>`,
   a:[[500,s=>s.point(".ci:nth-child(1) .bx")],[1100,s=>s.tap(".ci:nth-child(1)","on")],[1500,s=>s.point(".ci:nth-child(3) .bx")],[2100,s=>s.tap(".ci:nth-child(3)","on")],[2500,s=>s.point(".ci:nth-child(5) .bx")],[3100,s=>s.tap(".ci:nth-child(5)","on")],[3600,s=>s.point(".go")],[4200,s=>s.tap(".go","tapped")]],d:8600,cap:{t:4700,tAi:2500,h:CAP_ITER,hAi:CAP_ITER_AI},
   ai:[[600,s=>s.q(".ci:nth-child(1)").classList.add("on")],[1000,s=>s.q(".ci:nth-child(3)").classList.add("on")],[1400,s=>s.q(".ci:nth-child(5)").classList.add("on")],[2100,s=>s.q(".go").classList.add("tapped")]],dAi:6400},
- {say:"用 ChatCut 剪辑：竖屏、去掉废话和停顿、加字幕和标题栏",h:`<div class="ph3"><div class="item">${phone("第一句就问错了","90% 的人都这样用")}第 1 条 · 72 秒</div><div class="item">${phone("新手 3 个坑","第一个坑是……")}第 2 条 · 68 秒</div><div class="item">${phone("别让 AI 写废话","换个问法就行")}第 3 条 · 64 秒</div></div>`,d:4000},
- {say:"等你看成片：满意就通过，不满意写一句原因打回",aiSay:"AI 代审：按剪辑标准逐条检查，3 条都合格",h:`<div class="revw">${phone("第一句就问错了",'<span>90% 的人用 AI</span><span>第一句话就问错了</span><span>你是不是也这样？</span>')}<div class="rbox"><div class="meta">第 1 / 3 条<br><b>90% 的人用 AI，第一句就问错了</b><br>72 秒 · 竖屏 · 有字幕</div><div class="rbtn pass">✓ 通过</div><div class="rbtn">✗ 打回，写原因</div></div></div>`,
+ {say:"用 ChatCut 剪辑：竖屏、去掉废话和停顿、加字幕和标题栏",h:`<div class="ph3"><div class="item">${phone("第一句就问错了","90% 的人都这样用")}第 1 条 · 1分52秒</div><div class="item">${phone("新手 3 个坑","第一个坑是……")}第 2 条 · 1分28秒</div><div class="item">${phone("别让 AI 写废话","换个问法就行")}第 3 条 · 1分05秒</div></div>`,d:4000},
+ {say:"等你看成片：好在哪、哪里不好分开写，满意就通过，不满意就打回",aiSay:"AI 代审：按剪辑标准逐条检查，3 条都合格",h:`<div class="revw">${phone("第一句就问错了",'<span>90% 的人用 AI</span><span>第一句话就问错了</span><span>你是不是也这样？</span>')}<div class="rbox"><div class="meta">第 1 / 3 条<br><b>90% 的人用 AI，第一句就问错了</b><br>1分52秒 · 竖屏 · 有字幕</div><div class="rbtn pass">✓ 通过</div><div class="rbtn">✗ 打回，写原因</div></div></div>`,
   a:[[1500,s=>s.point(".rbtn.pass")],[2200,s=>s.tap(".rbtn.pass","tapped")],[2700,s=>{s.q(".meta").innerHTML="3 / 3 条都看完了<br><b>全部通过 ✓</b><br>打回的会带着原因重剪"}]],d:3800,
   ai:[[1400,s=>s.q(".rbtn.pass").classList.add("tapped")],[1900,s=>{s.q(".meta").innerHTML="3 / 3 条检查完<br><b>全部合格 ✓</b><br>时长、字幕、开头都达标"}]],dAi:3000},
  {say:"写文案：每个平台按自己的调性各写一版",h:`<div class="cp"><div class="cc"><b>抖音</b><div class="t">90% 的人用 AI，第一句就问错了</div><div class="d">#AI工具 #提示词 #效率</div></div><div class="cc"><b>视频号</b><div class="t">用 AI 之前，先改掉这个习惯</div><div class="d">第一句话，决定了 AI 给你的答案质量。</div></div><div class="cc"><b>小红书</b><div class="t">AI 新手必看｜第一句话决定一切 ✨</div><div class="d">#AI #打工人必备 #干货</div></div><div class="cc"><b>B站</b><div class="t">【AI 入门】为什么你的 AI 总是答非所问？</div><div class="d">分区：知识 · 科技</div></div></div>`,d:3800},

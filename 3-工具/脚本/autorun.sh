@@ -54,6 +54,17 @@ print(n)
 ' "$ROOT"
 }
 
+wb_bind() {
+  python3 -I -c '
+import json, pathlib, sys
+try:
+    lan = bool(json.load((pathlib.Path(sys.argv[1]) / "配置.json").open()).get("工作台局域网"))
+except Exception:
+    lan = False
+print("0.0.0.0" if lan else "127.0.0.1")
+' "$ROOT"
+}
+
 ensure_logdir() {
   mkdir -p "$LOGDIR"
 }
@@ -108,6 +119,8 @@ write_plist_wb() {
     <string>--no-open</string>
     <string>--port</string>
     <string>${WB_PORT}</string>
+    <string>--bind</string>
+    <string>${WB_BIND}</string>
   </array>
   <key>WorkingDirectory</key>
   <string>${ROOT}</string>
@@ -167,9 +180,14 @@ cmd_install_workbench() {
   ensure_logdir
   mkdir -p "$AGENTS_DIR"
   WB_PORT="$(port)"
+  WB_BIND="$(wb_bind)"
   write_plist_wb
   load_plist "$LABEL_WB" "$PLIST_WB"
-  echo "✅ 已安装工作台任务 ${LABEL_WB}(KeepAlive,端口 ${WB_PORT},日志 ${LOG}) → http://127.0.0.1:${WB_PORT}/"
+  if [[ "$WB_BIND" == "0.0.0.0" ]]; then
+    echo "✅ 已安装工作台任务 ${LABEL_WB}(KeepAlive,端口 ${WB_PORT},局域网 ${WB_BIND},日志 ${LOG}) → http://127.0.0.1:${WB_PORT}/ (需密码)"
+  else
+    echo "✅ 已安装工作台任务 ${LABEL_WB}(KeepAlive,端口 ${WB_PORT},日志 ${LOG}) → http://127.0.0.1:${WB_PORT}/"
+  fi
 }
 
 cmd_uninstall() {

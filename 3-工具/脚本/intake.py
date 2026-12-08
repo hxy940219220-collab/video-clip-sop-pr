@@ -15,6 +15,8 @@
   - 最近 10 分钟内还在写入、或被程序占用的文件:视为仍在录制,跳过
   - 目标已存在:不覆盖,跳过
   - mkv 先转 mp4 并核对轨道和时长,通过后才挪原片;任何一步失败,原片留在原处
+  - 源容器没有时长元数据(ffprobe duration 为 0/N/A,常见于直播录屏 mkv)时:只核对轨道数量与声道;
+    要求转封装后的 mp4 有正时长,不再拿 0 与真实时长做差比
   - 不转码重压,不删除任何原片
 只用 Python 标准库 + ffprobe/ffmpeg。
 """
@@ -28,6 +30,22 @@ os.environ["PATH"] = str(Path.home() / ".local/bin") + os.pathsep + "/opt/homebr
 VIDEO_EXT = {".mp4", ".mov", ".mkv", ".m4v"}
 QUIET_SECONDS = 600
 DUR_TOLERANCE = 1.0
+
+
+def remux_consistent(src_info, out_info):
+    """转封装校验:轨道必须一致;源有时长才比对时长(容差 DUR_TOLERANCE)。
+    源 duration<=0 时视为容器无时长元数据,只要求输出有正时长。
+    返回 (ok: bool, detail: str)。
+    """
+    if src_info["video"] != out_info["video"] or src_info["audio"] != out_info["audio"]:
+        return False, f"轨道不一致:源 {src_info} → 新 {out_info}"
+    if src_info["duration"] <= 0:
+        if out_info["duration"] <= 0:
+            return False, f"源无时长元数据且转封装后仍无时长:源 {src_info} → 新 {out_info}"
+        return True, f"源无时长元数据,已跳过时长比对(新时长 {out_info['duration']:.1f}s)"
+    if abs(src_info["duration"] - out_info["duration"]) > DUR_TOLERANCE:
+        return False, f"转封装后轨道或时长不一致:源 {src_info} → 新 {out_info}"
+    return True, ""
 
 
 def cfg():
@@ -191,12 +209,14 @@ def run(sid, names):
                     tmp.unlink(missing_ok=True)
                     raise RuntimeError("无损转封装失败(可能含 mp4 不支持的轨道),需要用户决定: " + r.stderr.strip()[:300])
                 a, b = probe(src), probe(tmp)
-                if a["video"] != b["video"] or a["audio"] != b["audio"] or abs(a["duration"] - b["duration"]) > DUR_TOLERANCE:
+                ok, detail = remux_consistent(a, b)
+                if not ok:
                     tmp.unlink(missing_ok=True)
-                    raise RuntimeError(f"转封装后轨道或时长不一致:源 {a} → 新 {b}")
+                    raise RuntimeError(detail)
                 os.rename(tmp, final_mp4)
                 os.rename(src, final_raw)          # 校验通过,最后才挪原片
-                print(f"  [完成] {n}:已转成 {final_mp4.relative_to(ROOT)},原片在 {final_raw.relative_to(ROOT)}")
+                note = f"（{detail}）" if detail else ""
+                print(f"  [完成] {n}:已转成 {final_mp4.relative_to(ROOT)},原片在 {final_raw.relative_to(ROOT)}{note}")
             else:
                 os.rename(src, final_raw)          # 同一磁盘内移动,不复制
                 os.symlink(os.path.relpath(final_raw, dst), final_mp4)   # 相对链接:项目整体挪位置也不断
